@@ -1,0 +1,26 @@
+{
+  "name": "tsVNC",
+  "version": "1.0.0",
+  "description": "",
+  "license": "ISC",
+  "author": "",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "build": "npx tsc ",
+     "test": "jest"
+  },
+  "dependencies": {
+    "koffi": "^3.0.2",
+    "net": "^1.0.2",
+    "node-ciphers": "^6.1.3",
+    "sharp": "^0.34.5"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.12.2",
+    "jest": "^30.3.0",
+    "ts-jest": "^29.4.9",
+    "typescript": "^6.0.2"
+  }
+}

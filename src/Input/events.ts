@@ -1,0 +1,375 @@
+import koffi from "koffi"
+
+export const KEY_EVENTS: EventsType = {
+	KEY_ESC: 1,
+	KEY_1: 2,
+	KEY_2: 3,
+	KEY_3: 4,
+	KEY_4: 5,
+	KEY_5: 6,
+	KEY_6: 7,
+	KEY_7: 8,
+	KEY_8: 9,
+	KEY_9: 10,
+	KEY_0: 11,
+	KEY_MINUS: 12,
+	KEY_EQUAL: 13,
+	KEY_BACKSPACE: 14,
+	KEY_TAB: 15,
+	KEY_Q: 16,
+	KEY_W: 17,
+	KEY_E: 18,
+	KEY_R: 19,
+	KEY_T: 20,
+	KEY_Y: 21,
+	KEY_U: 22,
+	KEY_I: 23,
+	KEY_O: 24,
+	KEY_P: 25,
+	KEY_LEFTBRACE: 26,
+	KEY_RIGHTBRACE: 27,
+	KEY_ENTER: 28,
+	KEY_LEFTCTRL: 29,
+	KEY_A: 30,
+	KEY_S: 31,
+	KEY_D: 32,
+	KEY_F: 33,
+	KEY_G: 34,
+	KEY_H: 35,
+	KEY_J: 36,
+	KEY_K: 37,
+	KEY_L: 38,
+	KEY_SEMICOLON: 39,
+	KEY_APOSTROPHE: 40,
+	KEY_GRAVE: 41,
+	KEY_LEFTSHIFT: 42,
+	KEY_BACKSLASH: 43,
+	KEY_Z: 44,
+	KEY_X: 45,
+	KEY_C: 46,
+	KEY_V: 47,
+	KEY_B: 48,
+	KEY_N: 49,
+	KEY_M: 50,
+	KEY_COMMA: 51,
+	KEY_DOT: 52,
+	KEY_SLASH: 53,
+	KEY_RIGHTSHIFT: 54,
+	KEY_KPASTERISK: 55,
+	KEY_LEFTALT: 56,
+	KEY_SPACE: 57,
+	KEY_CAPSLOCK: 58,
+	KEY_F1: 59,
+	KEY_F2: 60,
+	KEY_F3: 61,
+	KEY_F4: 62,
+	KEY_F5: 63,
+	KEY_F6: 64,
+	KEY_F7: 65,
+	KEY_F8: 66,
+	KEY_F9: 67,
+	KEY_F10: 68,
+	KEY_NUMLOCK: 69,
+	KEY_SCROLLLOCK: 70,
+	KEY_KP7: 71,
+	KEY_KP8: 72,
+	KEY_KP9: 73,
+	KEY_KPMINUS: 74,
+	KEY_KP4: 75,
+	KEY_KP5: 76,
+	KEY_KP6: 77,
+	KEY_KPPLUS: 78,
+	KEY_KP1: 79,
+	KEY_KP2: 80,
+	KEY_KP3: 81,
+	KEY_KP0: 82,
+	KEY_KPDOT: 83,
+	KEY_ZENKAKUHANKAKU: 85,
+	KEY_102ND: 86,
+	KEY_F11: 87,
+	KEY_F12: 88,
+	KEY_RO: 89,
+	KEY_KATAKANA: 90,
+	KEY_HIRAGANA: 91,
+	KEY_HENKAN: 92,
+	KEY_KATAKANAHIRAGANA: 93,
+	KEY_MUHENKAN: 94,
+	KEY_KPJPCOMMA: 95,
+	KEY_KPENTER: 96,
+	KEY_RIGHTCTRL: 97,
+	KEY_KPSLASH: 98,
+	KEY_SYSRQ: 99,
+	KEY_RIGHTALT: 100,
+	KEY_LINEFEED: 101,
+	KEY_HOME: 102,
+	KEY_UP: 103,
+	KEY_PAGEUP: 104,
+	KEY_LEFT: 105,
+	KEY_RIGHT: 106,
+	KEY_END: 107,
+	KEY_DOWN: 108,
+	KEY_PAGEDOWN: 109,
+	KEY_INSERT: 110,
+	KEY_DELETE: 111,
+	KEY_MACRO: 112,
+	KEY_MUTE: 113,
+	KEY_VOLUMEDOWN: 114,
+	KEY_VOLUMEUP: 115,
+	KEY_POWER: 116,	/* SC System Power Down */
+	KEY_KPEQUAL: 117,
+	KEY_KPPLUSMINUS: 118,
+	KEY_PAUSE: 119,
+	KEY_SCALE: 120,	/* AL Compiz Scale (Expose) */
+
+	KEY_KPCOMMA: 121,
+	KEY_HANGEUL: 122,
+	KEY_HANGUEL: 122,
+	KEY_HANJA: 123,
+	KEY_YEN: 124,
+	KEY_LEFTMETA: 125,
+	KEY_RIGHTMETA: 126,
+	KEY_COMPOSE: 127,
+
+	KEY_STOP: 128,	/* AC Stop */
+	KEY_AGAIN: 129,
+	KEY_PROPS: 130,	/* AC Properties */
+	KEY_UNDO: 131,	/* AC Undo */
+	KEY_FRONT: 132,
+	KEY_COPY: 133,	/* AC Copy */
+	KEY_OPEN: 134,	/* AC Open */
+	KEY_PASTE: 135,	/* AC Paste */
+	KEY_FIND: 136,	/* AC Search */
+	KEY_CUT: 137,	/* AC Cut */
+	KEY_HELP: 138,	/* AL Integrated Help Center */
+	KEY_MENU: 139,	/* Menu (show menu) */
+	KEY_CALC: 140,	/* AL Calculator */
+	KEY_SETUP: 141,
+	KEY_SLEEP: 142,	/* SC System Sleep */
+	KEY_WAKEUP: 143,	/* System Wake Up */
+	KEY_FILE: 144,	/* AL Local Machine Browser */
+	KEY_SENDFILE: 145,
+	KEY_DELETEFILE: 146,
+	KEY_XFER: 147,
+	KEY_PROG1: 148,
+	KEY_PROG2: 149,
+	KEY_WWW: 150,	/* AL Internet Browser */
+	KEY_MSDOS: 151,
+	KEY_COFFEE: 152,	/* AL Terminal Lock/Screensaver */
+	KEY_SCREENLOCK: 152,
+	KEY_ROTATE_DISPLAY: 153,	/* Display orientation for e.g. tablets */
+	KEY_DIRECTION: 153,
+	KEY_CYCLEWINDOWS: 154,
+	KEY_MAIL: 155,
+	KEY_BOOKMARKS: 156,	/* AC Bookmarks */
+	KEY_COMPUTER: 157,
+	KEY_BACK: 158,	/* AC Back */
+	KEY_FORWARD: 159,	/* AC Forward */
+	KEY_CLOSECD: 160,
+	KEY_EJECTCD: 161,
+	KEY_EJECTCLOSECD: 162,
+	KEY_NEXTSONG: 163,
+	KEY_PLAYPAUSE: 164,
+	KEY_PREVIOUSSONG: 165,
+	KEY_STOPCD: 166,
+	KEY_RECORD: 167,
+	KEY_REWIND: 168,
+	KEY_PHONE: 169,	/* Media Select Telephone */
+	KEY_ISO: 170,
+	KEY_CONFIG: 171,	/* AL Consumer Control Configuration */
+	KEY_HOMEPAGE: 172,	/* AC Home */
+	KEY_REFRESH: 173,	/* AC Refresh */
+	KEY_EXIT: 174,	/* AC Exit */
+	KEY_MOVE: 175,
+	KEY_EDIT: 176,
+	KEY_SCROLLUP: 177,
+	KEY_SCROLLDOWN: 178,
+	KEY_KPLEFTPAREN: 179,
+	KEY_KPRIGHTPAREN: 180,
+	KEY_NEW: 181,	/* AC New */
+	KEY_REDO: 182,	/* AC Redo/Repeat */
+
+	KEY_F13: 183,
+	KEY_F14: 184,
+	KEY_F15: 185,
+	KEY_F16: 186,
+	KEY_F17: 187,
+	KEY_F18: 188,
+	KEY_F19: 189,
+	KEY_F20: 190,
+	KEY_F21: 191,
+	KEY_F22: 192,
+	KEY_F23: 193,
+	KEY_F24: 194,
+
+	KEY_PLAYCD: 200,
+	KEY_PAUSECD: 201,
+	KEY_PROG3: 202,
+	KEY_PROG4: 203,
+	KEY_ALL_APPLICATIONS: 204,	/* AC Desktop Show All Applications */
+	KEY_DASHBOARD: 204,
+	KEY_SUSPEND: 205,
+	KEY_CLOSE: 206,	/* AC Close */
+	KEY_PLAY: 207,
+	KEY_FASTFORWARD: 208,
+	KEY_BASSBOOST: 209,
+	KEY_PRINT: 210,	/* AC Print */
+	KEY_HP: 211,
+	KEY_CAMERA: 212,
+	KEY_SOUND: 213,
+	KEY_QUESTION: 214,
+	KEY_EMAIL: 215,
+	KEY_CHAT: 216,
+	KEY_SEARCH: 217,
+	KEY_CONNECT: 218,
+	KEY_FINANCE: 219,/* AL Checkbook/Finance */
+	KEY_SPORT: 220,
+	KEY_SHOP: 221,
+	KEY_ALTERASE: 222,
+	KEY_CANCEL: 223,	/* AC Cancel */
+	KEY_BRIGHTNESSDOWN: 224,
+	KEY_BRIGHTNESSUP: 225,
+	KEY_MEDIA: 226,
+	KEY_SWITCHVIDEOMODE: 227,	/* Cycle between available video
+==	  outputs (Monitor/LCD/TV-out/etc) */
+	KEY_KBDILLUMTOGGLE: 228,
+	KEY_KBDILLUMDOWN: 229,
+	KEY_KBDILLUMUP: 230,
+
+	KEY_SEND: 231,	/* AC Send */
+	KEY_REPLY: 232,/* AC Reply */
+	KEY_FORWARDMAIL: 233,	/* AC Forward Msg */
+	KEY_SAVE: 234,	/* AC Save */
+	KEY_DOCUMENTS: 235,
+
+	KEY_BATTERY: 236,
+
+	KEY_BLUETOOTH: 237,
+	KEY_WLAN: 238,
+	KEY_UWB: 239,
+
+	KEY_UNKNOWN: 240,
+
+	KEY_VIDEO_NEXT: 241,/* drive next video source */
+	KEY_VIDEO_PREV: 242,/* drive previous video source */
+	KEY_BRIGHTNESS_CYCLE: 243,	/* brightness up, after max is min */
+	KEY_BRIGHTNESS_AUTO: 244,
+	KEY_BRIGHTNESS_ZERO: 244,
+	KEY_DISPLAY_OFF: 245,	/* display device to off state */
+
+	KEY_WWAN: 246,	/* Wireless WAN (LTE, UMTS, GSM, etc.) */
+	KEY_WIMAX: 246,
+	KEY_RFKILL: 247,	/* Key that controls all radios */
+
+	KEY_MICMUTE: 248,	/* Mute / unmute the microphone */
+	BTN_MISC: 0x100,
+	BTN_0: 0x100,
+	BTN_1: 0x101,
+	BTN_2: 0x102,
+	BTN_3: 0x103,
+	BTN_4: 0x104,
+	BTN_5: 0x105,
+	BTN_6: 0x106,
+	BTN_7: 0x107,
+	BTN_8: 0x108,
+	BTN_9: 0x109,
+
+	BTN_MOUSE: 0x110,
+	BTN_LEFT: 0x110,
+	BTN_RIGHT: 0x111,
+	BTN_MIDDLE: 0x112,
+	BTN_SIDE: 0x113,
+	BTN_EXTRA: 0x114,
+	BTN_FORWARD: 0x115,
+	BTN_BACK: 0x116,
+	BTN_TASK: 0x117,
+}
+
+type EventsType = {
+	[key: string]: number
+}
+
+export const REL_EVENTS: EventsType = {
+	REL_X: 0x00,
+	REL_Y: 0x01,
+	REL_Z: 0x02,
+	REL_HWHEEL: 0x06,
+	REL_WHEEL: 0x08,
+}
+
+export const ABS_EVENTS: EventsType = {
+	ABS_X: 0x00,
+	ABS_Y: 0x01,
+	ABS_MT_SLOT: 0x2f,
+	ABS_MT_TRACKING_ID: 0x39,
+	ABS_MT_POSITION_X: 0x35,	/* Center X touch position */
+	ABS_MT_POSITION_Y: 0x36,
+	ABS_PRESSURE: 0x18,
+	ABS_MT_PRESSUREa: 0x3a
+
+}
+
+export const uinput_setup = koffi.struct('uinput_setup', {
+	id: koffi.struct({
+		bustype: 'unsigned short',
+		vendor: 'unsigned short',
+		product: 'unsigned short',
+		version: 'unsigned short'
+	}),
+	name: koffi.array('uint8_t', 80),
+	ff_effects_max: 'uint32_t',
+});
+
+const timeval1 = koffi.struct('timeval1', {
+	tv_sec: 'unsigned int',
+	tv_nsec: 'unsigned int'
+});
+
+const timeval = koffi.struct('timeval', {
+	tv_sec: 'unsigned long',
+	tv_usec: 'unsigned long'
+});
+
+export const struct_stat = koffi.struct('stat', {
+	st_dev: 'unsigned long',
+	st_ino: 'unsigned long',
+	st_mode: 'unsigned int',
+	st_nlink: 'unsigned long',
+	st_uid: 'unsigned int',
+	st_gid: 'unsigned int',
+	__pad0: 'int',
+	st_rdev: 'unsigned long',
+	st_size: 'long',
+	st_blksize: 'long',
+	st_blocks: 'long',
+	st_atime: timeval1,
+	st_mtime: timeval1,
+	st_ctime: timeval1
+});
+
+export enum UinputEnableActions {
+	ENABLE_KEY = (1 << 0),
+	ENABLE_REL = (1 << 1),
+	ENABLE_ABS = (1 << 2),
+}
+export enum UI {
+	SET_EVBIT = (((1) << (((0 + 8) + 8) + 14)) | (((85)) << (0 + 8)) | (((100)) << 0) | ((((4/*int*/))) << ((0 + 8) + 8))),
+	SET_RELBIT = (((1) << (((0 + 8) + 8) + 14)) | (((85)) << (0 + 8)) | (((102)) << 0) | ((((4/*int*/))) << ((0 + 8) + 8))),
+	DEV_CREATE = (((0) << (((0 + 8) + 8) + 14)) | (((85)) << (0 + 8)) | (((1)) << 0) | ((0) << ((0 + 8) + 8))),
+	DEV_SETUP = (((1) << (((0 + 8) + 8) + 14)) | (((85)) << (0 + 8)) | (((3)) << 0) | ((((koffi.sizeof(uinput_setup)))) << ((0 + 8) + 8))),
+	SET_ABSBIT = (((1) << (((0 + 8) + 8) + 14)) | (((85)) << (0 + 8)) | (((103)) << 0) | ((((4/*int*/))) << ((0 + 8) + 8))),
+	SET_KEYBIT = (((1) << (((0 + 8) + 8) + 14)) | (((85)) << (0 + 8)) | (((101)) << 0) | ((((4/*int*/))) << ((0 + 8) + 8)))
+}
+
+export enum EV {
+	ABS = 0x03,
+	REL = 0x02,
+	KEY = 0x01,
+	SYN = 0x00
+}
+
+export const input_event = koffi.struct('input_event', {
+	time: timeval,
+	type: 'uint16_t',
+	code: 'uint16_t',
+	value: 'int32_t'
+});

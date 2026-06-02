@@ -1,0 +1,26 @@
+{
+  "version": "1.0.0",
+  "configurations": [
+    {
+      "name": "TS-Node",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/src/index.ts", // Your entry point
+      "cwd": "${workspaceRoot}",
+      "internalConsoleOptions": "openOnSessionStart",
+      "outFiles": [
+        "${workspaceFolder}/out/**/*.js"
+      ], // Point to your outDir
+      "skipFiles": [
+        "<node_internals>/**",
+        "node_modules/**"
+      ],
+      "sourceMaps": true,
+      "preLaunchTask": "build",
+      "resolveSourceMapLocations": [
+        "${workspaceFolder}/**",
+        "!**/node_modules/**"
+      ]
+    }
+  ]
+}
