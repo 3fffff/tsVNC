@@ -242,8 +242,6 @@ export class VncServer {
         }
     }
 
-
-
     // --- Handshake & Auth ---
 
     async #setProtocolVersion() {

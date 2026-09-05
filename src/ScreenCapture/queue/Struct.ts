@@ -11,31 +11,73 @@ export const TYPES = {
     float64: { bytes: 8, signed: false, float: true },
 } as const;
 
+const DV_METHODS: Record<TypeName, string> = {
+    int8: 'Int8', uint8: 'Uint8',
+    int16: 'Int16', uint16: 'Uint16',
+    int32: 'Int32', uint32: 'Uint32',
+    int64: 'BigInt64', uint64: 'BigUint64',
+    float32: 'Float32', float64: 'Float64'
+};
+
+export type InferFieldType<F extends FieldDef> = F extends readonly [infer T extends TypeName, infer C extends number]
+    ? (C extends 1 
+        ? ResolveScalar<T> 
+        : { length: number }) 
+    : F extends readonly [infer T extends TypeName]
+    ? ResolveScalar<T>
+    : never;
+
+type ResolveScalar<T extends TypeName> = T extends 'int64' | 'uint64' ? bigint : number;
+
+export type InferStruct<T extends StructDef> = {
+    -readonly [K in keyof T]: InferFieldType<T[K]>;
+};
+
 export type TypeName = keyof typeof TYPES;
-export type FieldDef = readonly [TypeName] | readonly [TypeName, number];
-export type StructDef = Record<string, FieldDef>;
+export type FieldDef = readonly [TypeName, number?]; 
+
+export type StructDef = {
+    readonly [key: string]: FieldDef;
+};
+
+const classCache = new Map<string, new (...args: any[]) => any>();
 
 export class Struct<T extends StructDef = StructDef> {
-    #buffer: ArrayBuffer | SharedArrayBuffer;
-    #view: DataView;
+    #buffer!: ArrayBufferLike;
+    #bytes!: Uint8Array;
     #definition: T;
     #pack: number;
-    #le: boolean;
-    #offsets: Record<keyof T, number>;
+    _le: boolean;
+    _view!: DataView;
+    _offsets: Record<keyof T, number>;
+
     size: number;
 
-    constructor(def: T, pack?: number, le?: boolean, buffer?: ArrayBuffer | SharedArrayBuffer) {
+    constructor(def: T, pack?: number, le?: boolean, buffer?: ArrayBufferLike) {
         this.#definition = def;
         this.#pack = pack ?? 1;
-        this.#le = le ?? true;
+        this._le = le ?? true;
 
-        // Calculate layout once - returns both size and offsets
         const { size, offsets } = Struct.#calcLayout(def, this.#pack);
-        this.#buffer = buffer ?? new ArrayBuffer(size);
-        this.#view = new DataView(this.#buffer);
-        this.#offsets = offsets as Record<keyof T, number>;
         this.size = size;
-        this.#build();
+        this._offsets = offsets as Record<keyof T, number>;
+
+        const cacheKey = JSON.stringify({ def, pack, le });
+        let SpecificClass = classCache.get(cacheKey);
+        if (!SpecificClass) {
+            SpecificClass = Struct.#compileSpecificClass(def, le ?? true);
+            classCache.set(cacheKey, SpecificClass!);
+        }
+        Object.setPrototypeOf(this, SpecificClass!.prototype);
+
+        const initialBuffer = buffer ?? new ArrayBuffer(size);
+        this.updateMapping(initialBuffer, 0);
+    }
+
+    updateMapping(buffer: ArrayBufferLike, byteOffset: number) {
+        this.#buffer = buffer;
+        this._view = new DataView(buffer, byteOffset, this.size);
+        this.#bytes = new Uint8Array(buffer, byteOffset, this.size);
     }
 
     static #calcLayout(def: StructDef, pack = 1): { size: number; offsets: Record<string, number> } {
@@ -56,7 +98,6 @@ export class Struct<T extends StructDef = StructDef> {
             offset += info.bytes * cnt;
         }
 
-        // Final struct padding
         if (pack > 1) {
             const structAlign = Math.min(maxAlign, packLimit);
             offset = Math.ceil(offset / structAlign) * structAlign;
@@ -65,104 +106,79 @@ export class Struct<T extends StructDef = StructDef> {
         return { size: offset, offsets };
     }
 
-    //  binds property accessors
-    #build() {
-        for (const [name, [typeName, cnt = 1]] of Object.entries(this.#definition)) {
-            const info = TYPES[typeName as TypeName];
-            if (!info) continue;
+    static #compileSpecificClass(def: StructDef, le: boolean): any {
+        const SpecificStruct = class extends Struct {
+            constructor() { super({} as any); }
+        };
 
-            const fieldOffset = this.#offsets[name as keyof T];
-            const fieldCount = cnt;
-            const fieldInfo = info;
-            const fieldName = name;
+        for (const [name, [typeName, cnt = 1]] of Object.entries(def)) {
+            const methodSuffix = DV_METHODS[typeName];
+            const isArray = cnt > 1;
+            const stride = TYPES[typeName].bytes;
+            const isBytes1 = stride === 1;
+            const leArg = isBytes1 ? '' : `, this._le`;
 
-            Object.defineProperty(this, fieldName, {
-                enumerable: true,
-                configurable: true,
-                get: () => fieldCount === 1
-                    ? this.#get(fieldOffset, fieldInfo)
-                    : this.#getArray(fieldOffset, fieldInfo, fieldCount),
-                set: (v) => fieldCount === 1
-                    ? this.#set(fieldOffset, fieldInfo, v)
-                    : this.#setArray(fieldOffset, fieldInfo, fieldCount, v),
-            });
+            if (!isArray) {
+                // compile standerd getters/setters
+                const getter = new Function(`return this._view.get${methodSuffix}(this._offsets["${name}"]${leArg});`);
+                const setter = new Function('v', `this._view.set${methodSuffix}(this._offsets["${name}"], v${leArg});`);
+
+                Object.defineProperty(SpecificStruct.prototype, name, {
+                    enumerable: true,
+                    configurable: true,
+                    get: getter as any,
+                    set: setter as any
+                });
+            } else {
+                //  get_nameField(index)
+                (SpecificStruct.prototype as any)[`get_${name}`] = new Function('idx', `
+                    return this._view.get${methodSuffix}(this._offsets["${name}"] + (idx * ${stride})${leArg});
+                `);
+
+                //  set_nameField(index, value)
+                (SpecificStruct.prototype as any)[`set_${name}`] = new Function('idx', 'v', `
+                    this._view.set${methodSuffix}(this._offsets["${name}"] + (idx * ${stride}), v${leArg});
+                `);
+
+                // set_batch_nameField(arrayLike)
+                (SpecificStruct.prototype as any)[`set_batch_${name}`] = new Function('source', `
+                    const len = Math.min(source.length, ${cnt});
+                    const base = this._offsets["${name}"];
+                    for (let i = 0; i < len; i++) {
+                        this._view.set${methodSuffix}(base + (i * ${stride}), source[i]${leArg});
+                    }
+                `);
+            }
         }
+
+        return SpecificStruct;
     }
 
-    #get(off: number, info: any): number | bigint {
-        const { bytes, signed, float } = info;
-        if (bytes === 1) return signed ? this.#view.getInt8(off) : this.#view.getUint8(off);
-        if (bytes === 2) return signed ? this.#view.getInt16(off, this.#le) : this.#view.getUint16(off, this.#le);
-        if (bytes === 4) return float
-            ? this.#view.getFloat32(off, this.#le)
-            : (signed ? this.#view.getInt32(off, this.#le) : this.#view.getUint32(off, this.#le));
-        if (bytes === 8) return float
-            ? this.#view.getFloat64(off, this.#le)
-            : (signed ? this.#view.getBigInt64(off, this.#le) : this.#view.getBigUint64(off, this.#le));
-        throw new Error(`Unsupported size: ${bytes}`);
+    copyBufferFromStruct(targetBuffer: Uint8Array, targetOffset: number) {
+        targetBuffer.set(this.#bytes, targetOffset);
     }
 
-    #set(off: number, info: any, val: number | bigint) {
-        const { bytes, signed, float } = info;
-        if (bytes === 1) signed ? this.#view.setInt8(off, val as number) : this.#view.setUint8(off, val as number);
-        else if (bytes === 2) signed ? this.#view.setInt16(off, val as number, this.#le) : this.#view.setUint16(off, val as number, this.#le);
-        else if (bytes === 4) float
-            ? this.#view.setFloat32(off, val as number, this.#le)
-            : (signed ? this.#view.setInt32(off, val as number, this.#le) : this.#view.setUint32(off, val as number, this.#le));
-        else if (bytes === 8) float
-            ? this.#view.setFloat64(off, Number(val), this.#le)
-            : (signed ? this.#view.setBigInt64(off, BigInt(val), this.#le) : this.#view.setBigUint64(off, BigInt(val), this.#le));
-        else throw new Error(`Unsupported size: ${bytes}`);
+    setDataToStruct(sourceBuffer: Uint8Array, sourceOffset: number) {
+        this.#bytes.set(sourceBuffer.subarray(sourceOffset, sourceOffset + this.size));
     }
 
-    #getArray(off: number, info: any, cnt: number) {
-        const bytes = info.bytes;
-        let Ctor: any;
-        if (bytes === 1) Ctor = info.signed ? Int8Array : Uint8Array;
-        else if (bytes === 2) Ctor = info.signed ? Int16Array : Uint16Array;
-        else if (bytes === 4) Ctor = info.float ? Float32Array : (info.signed ? Int32Array : Uint32Array);
-        else if (bytes === 8) Ctor = info.float ? Float64Array : (info.signed ? BigInt64Array : BigUint64Array);
-        else throw new Error(`Unsupported byte size: ${bytes}`);
-        return new Ctor(this.#buffer, off, cnt);
-    }
-
-    #setArray(off: number, info: any, cnt: number, val: any) {
-        this.#getArray(off, info, cnt).set(ArrayBuffer.isView(val) || Array.isArray(val) ? val : [val]);
-    }
-
-    copyBufferFromStruct(buffer: Uint8Array, offset: number) {
-        buffer.set(new Uint8Array(this.#buffer), offset);
-    }
-
-    setDataToStruct(buffer: Uint8Array, offset: number) {
-        new Uint8Array(this.#buffer).set(buffer.subarray(offset, offset + this.#buffer.byteLength));
+    static toView(v: Struct, externalBuffer: Uint8Array, byteOffset: number): boolean {
+        v.updateMapping(externalBuffer.buffer, externalBuffer.byteOffset + byteOffset);
+        return true;
     }
 
     clone() {
-        const c = new Struct(this.#definition, this.#pack, this.#le);
-        new Uint8Array(c.#buffer).set(new Uint8Array(this.#buffer));
+        const c = new Struct(this.#definition, this.#pack, this._le);
+        c.#bytes.set(this.#bytes);
         return c;
     }
 
-    get byteLength() { return this.#buffer.byteLength; }
+    get byteLength() { return this.size; }
     get buffer() { return this.#buffer; }
+    get byteOffset(): number { return this._view.byteOffset; }
+    get bytes() { return this.#bytes; }
 
-    static toView(v: Struct, externalBuffer?: Uint8Array, byteOffset?: number): boolean {
-        if (externalBuffer && byteOffset !== undefined) {
-            v.#buffer = externalBuffer.buffer;
-            v.#view = new DataView(v.#buffer, externalBuffer.byteOffset + byteOffset);
-            return true;
-        }
-        return false;
-    }
     static size(def: StructDef, pack = 1): number {
-        let off = 0, align = pack || 1;
-        for (const [, [type, cnt = 1]] of Object.entries(def)) {
-            const info = TYPES[type as TypeName];
-            if (!info) return 0;
-            align = Math.max(info.bytes, align);
-            off = Math.ceil(off / align) * align + info.bytes * cnt;
-        }
-        return off;
+        return Struct.#calcLayout(def, pack).size;
     }
 }

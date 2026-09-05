@@ -1,21 +1,22 @@
 
 import { parentPort } from "worker_threads";
-import { createStructQueue, StructQueue } from "../queue/struct-queue.js";
 import { Struct } from "../queue/Struct.js";
-import { Encoding, Screenshot } from "./Screenshot.js";
+import { Screenshot } from "./Screenshot.js";
 import { WindowsScreenshot } from "./WindowsScreenshot.js";
-import { HextileEncoder } from "./Encodings/HextileEncoder.js";
 import { ZrleEncoder } from "./Encodings/ZrleEncoder.js";
+import { SPSCQueue } from "../queue/SPSCQueue.js";
 
-let queue: StructQueue | undefined;
+let queue: SPSCQueue | undefined;
 let screen: Screenshot | undefined;
-//let encode: Encoding = Encoding.RawEncoding
 let structData: any
 const encoding: ZrleEncoder = new ZrleEncoder()
 let rect: any
 let controlFlag: Int32Array | null = null;
+var rectHeader = new Uint8Array(12);
+var headerView = new DataView(rectHeader.buffer);
+var outputBuffer: Uint8Array | null = null;
 
-parentPort?.on('message', async(e: any) => {
+parentPort?.on('message', async (e: any) => {
     if (e.type === 'init') {
         controlFlag = new Int32Array(e.controlBuffer);
         if (e.osType == "Windows")
@@ -30,6 +31,15 @@ parentPort?.on('message', async(e: any) => {
         }
         if (screen) {
             rect = screen.getDesktopRect()
+            const width = rect.right - rect.left;
+            const height = rect.bottom - rect.top;
+            outputBuffer = new Uint8Array(width * height * 2)
+
+            headerView.setUint16(0, rect.left);           
+            headerView.setUint16(2, rect.top);              
+            headerView.setUint16(4, width);                  
+            headerView.setUint16(6, height);                
+            headerView.setUint32(8, 16); 
             // Reconstruct queue from SHARED buffer
             parentPort?.postMessage({
                 type: 'rect',
@@ -50,30 +60,25 @@ parentPort?.on('message', async(e: any) => {
                 capacity: e.capacity,  // Power of 2
                 buffer: e.buffer
             }
-            queue = createStructQueue(structOpts);
+            queue = new SPSCQueue(structOpts);
             structData = new Struct(structOpts.structDef, structOpts.pack);
         } else if (e.type === 'capture') {
             if (screen && queue && structData) {
                 while (Atomics.load(controlFlag!, 0) === 1) {
-                    if (queue.used() > 0.8 * queue.getCapacity()) {
-                        Atomics.wait(controlFlag!, 0, 1, 200);
-                        continue
+
+                    if (queue.free() === 0) {
+                        Atomics.wait(controlFlag!, 0, 1, 15);
+                        continue;
                     }
                     const img = screen.captureDesktop();
-                    const hex =await encoding.encode(img, rect.right - rect.left, rect.bottom - rect.top);
-
+                    const hex = await encoding.encode(img, rect.right - rect.left, rect.bottom - rect.top);
                     if (hex) {
-                        structData.setDataToStruct(hex, 0);
-                        structData.dataSize = hex.length;
-                        if (queue.used() < 0.95 * queue.getCapacity()) {
-                            queue.push(structData);
-                        }
-
+                        outputBuffer!.set(rectHeader, 0);  // Write 12-byte rect header
+                        outputBuffer!.set(new Uint8Array(hex.buffer, 0, hex.length), 12);  // Write pixel data
+                        structData.setDataToStruct(outputBuffer, 0);
+                        structData.dataSize = hex.length + 12;
+                        queue.push(structData);
                     }
-                      const waitTime = queue.used() > queue.getCapacity() * 0.5 ? 50 : 5;
-                    // This prevents 100% CPU lockup. 
-                    // If Main Thread changes flag to 0 and calls notify(), this wakes up INSTANTLY.
-                    Atomics.wait(controlFlag!, 0, 1, waitTime);
                 }
             }
         }

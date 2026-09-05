@@ -1,9 +1,8 @@
 import { Worker } from 'node:worker_threads';
-import { createStructQueue, StructQueue } from '../ScreenCapture/queue/struct-queue.js';
 import { Encoding } from './Screenshot/Screenshot.js';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { Struct, StructDef } from './queue/Struct.js';
+import { SPSCQueue } from './queue/SPSCQueue.js';
 
 // Resolve paths correctly to avoid "Cannot find module" errors
 const __filename = fileURLToPath(import.meta.url);
@@ -17,12 +16,9 @@ export class Framebuffer {
     #rect: any;
     #bufferFormat: Uint8Array = new Uint8Array([32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0]);
 
-    queue: StructQueue | undefined;
-    encode: Encoding = Encoding.RawEncoding;
+    queue: SPSCQueue | undefined;
     worker: Worker | undefined;
 
-    #bufferRect: Uint8Array = new Uint8Array(16)
-    #bufferRectView: DataView | undefined
 
     // Lazy Init State
     #initPromise: Promise<void> | null = null;
@@ -87,22 +83,12 @@ export class Framebuffer {
                     this.width = this.#rect.right - this.#rect.left;
                     this.height = this.#rect.bottom - this.#rect.top;
 
-                    this.#bufferRectView = new DataView(this.#bufferRect.buffer)
-                    this.#bufferRectView.setUint8(0, 0)
-                    this.#bufferRectView.setUint8(1, 0)
-                    this.#bufferRectView.setUint16(2, 1)// count frames
-                    this.#bufferRectView.setUint16(4, this.#rect.left)
-                    this.#bufferRectView.setUint16(6, this.#rect.top)
-                    this.#bufferRectView.setUint16(8, this.width)
-                    this.#bufferRectView.setUint16(10, this.height)
-                    this.#bufferRectView.setUint32(12, Encoding.ZrleEncoding)//encoding
-
                     const imageDef = {
-                        data: ['uint8', this.width * this.height * 4],
+                        data: ['uint8', this.width * this.height * 2],
                         dataSize: ['uint32']
                     } as const;
 
-                    this.queue = createStructQueue({
+                    this.queue = new SPSCQueue({
                         structDef: imageDef,
                         pack: 1,
                         capacity: 32
@@ -111,7 +97,7 @@ export class Framebuffer {
                     // Transfer buffer to worker
                     this.worker?.postMessage({
                         type: 'queue',
-                        buffer: this.queue?.buffer(),
+                        buffer: this.queue?.buffer,
                         structDef: imageDef,
                         pack: 1,
                         capacity: 32,
@@ -180,13 +166,8 @@ export class Framebuffer {
         view.setUint8(1, 0);  // padding
         view.setUint16(2, count);  // number of rectangles
 
-        // Reuse the 12-byte rectangle header portion (x,y,w,h,encoding)
-        const rectHeader = this.#bufferRect.subarray(4, 16);  // bytes 4-15
-
         let offset = 4;  // Start after message header
         for (const frame of frames) {
-            outputBuffer.set(rectHeader, offset);  // Write 12-byte rect header
-            offset += 12;
             outputBuffer.set(new Uint8Array(frame.buffer, 0, frame.dataSize), offset);  // Write pixel data
             offset += frame.dataSize;
         }
@@ -196,10 +177,6 @@ export class Framebuffer {
 
     get Rect() {
         return this.#rect;
-    }
-
-    get framesHeader() {
-        return this.#bufferRect;
     }
 
     get pixelFormat() {
