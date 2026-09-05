@@ -35,11 +35,11 @@ parentPort?.on('message', async (e: any) => {
             const height = rect.bottom - rect.top;
             outputBuffer = new Uint8Array(width * height * 2)
 
-            headerView.setUint16(0, rect.left);           
-            headerView.setUint16(2, rect.top);              
-            headerView.setUint16(4, width);                  
-            headerView.setUint16(6, height);                
-            headerView.setUint32(8, 16); 
+            headerView.setUint16(0, rect.left);
+            headerView.setUint16(2, rect.top);
+            headerView.setUint16(4, width);
+            headerView.setUint16(6, height);
+            headerView.setUint32(8, 16);
             // Reconstruct queue from SHARED buffer
             parentPort?.postMessage({
                 type: 'rect',
@@ -73,12 +73,13 @@ parentPort?.on('message', async (e: any) => {
                     const img = screen.captureDesktop();
                     const hex = await encoding.encode(img, rect.right - rect.left, rect.bottom - rect.top);
                     if (hex) {
-                        outputBuffer!.set(rectHeader, 0);  // Write 12-byte rect header
-                        outputBuffer!.set(new Uint8Array(hex.buffer, 0, hex.length), 12);  // Write pixel data
-                        structData.setDataToStruct(outputBuffer, 0);
+                        const buf = new Uint8Array(structData.buffer)
+                        buf.set(new Uint8Array(rectHeader.buffer, 0, rectHeader.length), 0);  // Write pixel data
+                        buf.set(new Uint8Array(hex.buffer, 0, hex.length), 12);  // Write pixel data
                         structData.dataSize = hex.length + 12;
                         queue.push(structData);
                     }
+                    await new Promise(resolve => setImmediate(resolve));
                 }
             }
         }

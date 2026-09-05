@@ -1,5 +1,4 @@
 import { Worker } from 'node:worker_threads';
-import { Encoding } from './Screenshot/Screenshot.js';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { SPSCQueue } from './queue/SPSCQueue.js';
@@ -14,11 +13,9 @@ export class Framebuffer {
     height: number | undefined;
     DesktopName: string;
     #rect: any;
-    #bufferFormat: Uint8Array = new Uint8Array([32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0]);
 
     queue: SPSCQueue | undefined;
     worker: Worker | undefined;
-
 
     // Lazy Init State
     #initPromise: Promise<void> | null = null;
@@ -91,7 +88,7 @@ export class Framebuffer {
                     this.queue = new SPSCQueue({
                         structDef: imageDef,
                         pack: 1,
-                        capacity: 32
+                        capacity: 80
                     });
 
                     // Transfer buffer to worker
@@ -100,7 +97,7 @@ export class Framebuffer {
                         buffer: this.queue?.buffer,
                         structDef: imageDef,
                         pack: 1,
-                        capacity: 32,
+                        capacity: 80,
 
                     }, []);
 
@@ -177,10 +174,6 @@ export class Framebuffer {
 
     get Rect() {
         return this.#rect;
-    }
-
-    get pixelFormat() {
-        return this.#bufferFormat;
     }
 
     dispose() {

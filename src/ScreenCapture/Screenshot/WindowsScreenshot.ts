@@ -65,12 +65,10 @@ export class WindowsScreenshot implements Screenshot {
     #width: number;
     #height: number;
     #hdcDest: any;
-    
-    // Переиспользуемые буферы памяти для исключения GC-пауз
-    #gdiBuffer: Uint8Array;
+
     #outputBuffer: Uint8Array;
-    #stride: number;
     #gdiBitmapInfo: any;
+    #hBitmap: any
 
     constructor() {
         User32.SetProcessDPIAware();
@@ -78,80 +76,43 @@ export class WindowsScreenshot implements Screenshot {
         this.#windowRect = {};
         User32.GetWindowRect(this.#handle, this.#windowRect);
         this.#hdcSrc = User32.GetWindowDC(this.#handle);
-        
+
         this.#width = this.#windowRect.right - this.#windowRect.left;
         this.#height = this.#windowRect.bottom - this.#windowRect.top;
         this.#hdcDest = GDI32.CreateCompatibleDC(this.#hdcSrc);
 
-        // Расчет stride и аллокация буферов один раз при старте
-        this.#stride = Math.ceil((this.#width * 24) / 32) * 4;
-        const gdiBufferSize = this.#stride * this.#height;
-        
-        this.#gdiBuffer = new Uint8Array(gdiBufferSize);
-        this.#outputBuffer = new Uint8Array(this.#width * this.#height * 4); // RGBA буфер
+        const totalSize = this.#width * this.#height * 4;
+        this.#outputBuffer = new Uint8Array(totalSize);
 
-        // Структура BITMAPINFO. Важно: biSize равен только размеру BITMAPINFOHEADER!
         this.#gdiBitmapInfo = {
             bmiHeader: {
-                biSize: koffi.sizeof(GDI32.BITMAPINFOHEADER), // ИСПРАВЛЕНО: только размер заголовка
+                biSize: koffi.sizeof(GDI32.BITMAPINFOHEADER),
                 biWidth: this.#width,
-                biHeight: this.#height,
+                biHeight: -this.#height, //rotate image
                 biPlanes: 1,
-                biBitCount: 24,
-                biCompression: 0, // BI_RGB
-                biSizeImage: gdiBufferSize,
+                biBitCount: 32,        
+                biCompression: 0,        // BI_RGB
+                biSizeImage: totalSize,
                 biXPelsPerMeter: 0,
                 biYPelsPerMeter: 0,
                 biClrUsed: 0,
                 biClrImportant: 0
             }
         };
+        this.#hBitmap = GDI32.CreateCompatibleBitmap(this.#hdcSrc, this.#width, this.#height);
     }
 
     captureDesktop(): Uint8Array {
-        const hBitmap = GDI32.CreateCompatibleBitmap(this.#hdcSrc, this.#width, this.#height);
-        const hOld = GDI32.SelectObject(this.#hdcDest, hBitmap);
-        
-        // Копируем экран
-        GDI32.BitBlt(this.#hdcDest, 0, 0, this.#width, this.#height, this.#hdcSrc, this.#windowRect.left, this.#windowRect.top, GDI32.SRCCOPY);
-        
-        // Получаем сырые биты BGR во внутренний буфер
-        GDI32.GetDIBits(this.#hdcDest, hBitmap, 0, this.#height, this.#gdiBuffer, this.#gdiBitmapInfo, 0);
-        
-        // Освобождаем GDI-ресурсы
-        GDI32.SelectObject(this.#hdcDest, hOld);
-        GDI32.DeleteObject(hBitmap);
 
-        // Конвертируем "на лету" из BGR (Bottom-Up) в RGBA (Top-Down)
-        this.#convertToBgra();
+        const hOld = GDI32.SelectObject(this.#hdcDest, this.#hBitmap);
+
+        GDI32.BitBlt(this.#hdcDest, 0, 0, this.#width, this.#height, this.#hdcSrc, this.#windowRect.left, this.#windowRect.top, GDI32.SRCCOPY);
+
+        GDI32.GetDIBits(this.#hdcDest, this.#hBitmap, 0, this.#height, this.#outputBuffer, this.#gdiBitmapInfo, 0);
+
+        GDI32.SelectObject(this.#hdcDest, hOld);
 
         return this.#outputBuffer;
-    }
-
-    #convertToBgra() {
-        let outIdx = 0;
-        const h = this.#height;
-        const w = this.#width;
-        const s = this.#stride;
-        const src = this.#gdiBuffer;
-        const dest = this.#outputBuffer;
-
-        for (let y = 0; y < h; y++) {
-            const srcY = h - 1 - y;
-            const rowOffset = srcY * s;
-
-            for (let x = 0; x < w; x++) {
-                const pp = rowOffset + x * 3;
-
-                // Возвращаем ваш исходный порядок (BGRA)
-                dest[outIdx]     = src[pp + 0]; // Blue
-                dest[outIdx + 1] = src[pp + 1]; // Green
-                dest[outIdx + 2] = src[pp + 2]; // Red
-                dest[outIdx + 3] = 255;          // Alpha
-                
-                outIdx += 4;
-            }
-        }
     }
 
     getDesktopRect(): any {
@@ -161,9 +122,8 @@ export class WindowsScreenshot implements Screenshot {
     dispose(): void {
         GDI32.DeleteDC(this.#hdcDest);
         User32.ReleaseDC(this.#handle, this.#hdcSrc);
+        GDI32.DeleteObject(this.#hBitmap);
         this.#handle = null;
-        // Зануляем буферы для сборщика мусора
-        this.#gdiBuffer = null as any;
         this.#outputBuffer = null as any;
     }
 }

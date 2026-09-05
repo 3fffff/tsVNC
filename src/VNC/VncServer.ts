@@ -3,7 +3,6 @@ import { NetConnection } from '../Network/NetConnection.js';
 import { NetService } from '../Network/NetService.js';
 import { Framebuffer } from '../ScreenCapture/FrameBuffer.js';
 import { Input, InputFlags, InputType, InputValue } from '../Input/Input.js';
-import { exit } from 'node:process';
 
 export enum ServerMessages {
     FramebufferUpdate = 0,
@@ -278,7 +277,7 @@ export class VncServer {
 
         await this.connection?.writeUint16(this.frameBuffer.width);
         await this.connection?.writeUint16(this.frameBuffer.height);
-        await this.connection?.writeBuffer(this.frameBuffer.pixelFormat);
+        await this.connection?.writeBuffer(new Uint8Array([32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0]));
 
         const nameBuf = new TextEncoder().encode(this.frameBuffer.DesktopName);
         await this.connection?.writeUint32(nameBuf.length);
