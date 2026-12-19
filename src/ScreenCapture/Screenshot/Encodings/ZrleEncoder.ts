@@ -6,7 +6,7 @@ export class ZrleEncoder {
   private payloadBuffer: Uint8Array;
 
   constructor(maxWidth: number = 4096, maxHeight: number = 2160) {
-    this.stream = createDeflate({ level: 6 });
+    this.stream = createDeflate({ level: 2 });
 
     this.stream.on('data', (chunk: Buffer) => {
       this.streamChunks.push(chunk);
@@ -46,7 +46,7 @@ export class ZrleEncoder {
         for (let y = 0; y < th; y++) {
           for (let x = 0; x < tw; x++) {
             const srcIdx = ((tileY + y) * width + (tileX + x)) * 4;
-            
+
             // ВЕРНУЛИ ВАШ ИСХОДНЫЙ ВАРИАНТ (Прямое чтение байт)
             const r = rgbaPixels[srcIdx];
             const g = rgbaPixels[srcIdx + 1];
@@ -114,9 +114,6 @@ export class ZrleEncoder {
       let bitsInByte = 0;
       for (let x = 0; x < tw; x++) {
         const srcIdx = ((tileY + y) * width + (tileX + x)) * 4;
-        
-        // ВЕРНУЛИ ВАШ ИСХОДНЫЙ ВАРИАНТ
-        const key = (rgbaPixels[srcIdx] << 16) | (rgbaPixels[srcIdx + 1] << 8) | rgbaPixels[rgbaPixels[srcIdx + 2] ? srcIdx + 2 : srcIdx + 2]; // Упростила обратно до вашего key
         const trueKey = (rgbaPixels[srcIdx] << 16) | (rgbaPixels[srcIdx + 1] << 8) | rgbaPixels[srcIdx + 2];
         const idx = uniqueColors.get(trueKey)!;
 
@@ -136,34 +133,57 @@ export class ZrleEncoder {
     }
   }
 
-  // Честное асинхронное ожидание наполнения буфера
-  async encode(rgbaPixels: Uint8Array, width: number, height: number): Promise<Uint8Array> {
+  async encode(
+    rgbaPixels: Uint8Array,
+    width: number,
+    height: number,
+    x = 0,
+    y = 0,
+  ): Promise<Uint8Array> {
     const offset = this.generateZrlePayload(rgbaPixels, width, height);
 
     const dataToCompress = new Uint8Array(
       this.payloadBuffer.buffer,
       this.payloadBuffer.byteOffset,
-      offset
+      offset,
     );
 
     const compressed = await this.compressWithSyncFlush(dataToCompress);
 
-    const output = new Uint8Array(4 + compressed.length);
+    // 12 (rect header) + 4 (payload length) + zlib
+    const output = new Uint8Array(16 + compressed.length);
     const view = new DataView(output.buffer);
-    view.setUint32(0, compressed.length, false); // Big-endian length
-    output.set(compressed, 4);
 
+    view.setUint16(0, x);
+    view.setUint16(2, y);
+    view.setUint16(4, width);
+    view.setUint16(6, height);
+    view.setInt32(8, 16);                          // encoding-type = ZRLE
+    view.setUint32(12, compressed.length, false);  // big-endian длина payload
+
+    output.set(compressed, 16);
     return output;
   }
 
   private compressWithSyncFlush(data: Uint8Array): Promise<Buffer> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       this.streamChunks.length = 0;
-      this.stream.write(data);
-      
-      this.stream.flush(constants.Z_SYNC_FLUSH, () => {
-        resolve(Buffer.concat(this.streamChunks));
-        this.streamChunks.length = 0;
+
+      const onError = (err: Error) => {
+        this.stream.off('error', onError);
+        reject(err);
+      };
+      this.stream.once('error', onError);
+
+      // Ждём, пока stream полностью примет и переварит все 6 МБ data
+      this.stream.write(data, () => {
+        // И только ПОСЛЕ полной записи вызываем Z_SYNC_FLUSH
+        this.stream.flush(constants.Z_SYNC_FLUSH, () => {
+          this.stream.off('error', onError);
+          const result = Buffer.concat(this.streamChunks);
+          this.streamChunks.length = 0;
+          resolve(result);
+        });
       });
     });
   }

@@ -97,21 +97,15 @@ export class VncServer {
             console.log(`shareServer: ${shareServer}`);
 
             await this.#setFrameBufferData();
-            console.log("Starting concurrent RFB loops...");
+            console.log("Starting RFB loops...");
 
-            // Run command reader and frame sender CONCURRENTLY
-            // This prevents large frame writes from blocking pointer/key events
-            await Promise.allSettled([
-                this.#commandReaderLoop(),
-                this.#frameWriterLoop()
-            ]);
+            await this.#commandReaderLoop()
         } catch (err) {
             console.error('[VNC] StateMachine error:', err);
         } finally {
             console.log("Connection closed. Cleaning up resources...");
-            this.connection?.closeConnection();
+            await this.connection?.closeConnection();
             this.input?.dispose();
-            this.frameBuffer?.stopSendFrameBuffer();
         }
     }
 
@@ -150,24 +144,6 @@ export class VncServer {
         }
     }
 
-    async #frameWriterLoop() {
-        while (true) {
-            if (!this.frameBuffer || !this.connection) break;
-
-            const result = this.frameBuffer.sendFrames();
-            if (result && result.length > 4) {
-                try {
-                    await this.connection.writeBuffer(result);
-                } catch (err) {
-                    break; // Client disconnected
-                }
-            } else {
-                // Yield immediately (0ms). Keeps CPU low while allowing
-                // #commandReaderLoop to process pointer/keyboard events instantly.
-                await new Promise(resolve => setTimeout(resolve, 0));
-            }
-        }
-    }
     async #frameBufferUpdateRequest() {
         const incremental = await this.connection?.readByte();
         const x = await this.connection?.readUint16();
@@ -183,6 +159,13 @@ export class VncServer {
         if (y + h > (this.frameBuffer?.height || 0)) return;
 
         // Note: Actual frame sending is handled by #frameWriterLoop continuously
+        const result = await this.frameBuffer?.sendFrames();
+        if (result && result.byteLength > 0) {
+            await this.connection?.writeBuffer(result);
+        } else {
+            // if worker buffer return 0 frames send empty data
+            await this.connection?.writeBuffer(new Uint8Array([0, 0, 0, 0]));
+        }
     }
 
     async #mouseEvent() {
@@ -214,9 +197,6 @@ export class VncServer {
     async #setPixelFormat() {
         await this.connection?.readBuffer(3); // padding
         const buffer = await this.connection?.readBuffer(16);
-        if (buffer && this.frameBuffer) {
-            this.frameBuffer.updatePixelBuffer(buffer);
-        }
     }
 
     async #setEncodings() {
@@ -284,7 +264,7 @@ export class VncServer {
         await this.connection?.writeBuffer(nameBuf);
 
         // Start worker capture after handshake completes
-        await this.frameBuffer.startSendFrameBuffer();
+        this.frameBuffer.startCapture();
     }
 
     PasswordToKey(password: string): Uint8Array {

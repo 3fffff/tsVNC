@@ -109,7 +109,7 @@ export class NetConnection extends EventEmitter {
             return false;
         }
 
-        if (this.socket.writableLength > 2 * 1024 * 1024) { // 2MB hard limit
+        if (this.socket.writableLength > 65536) { // 2MB hard limit
             return false; // Signal to pause sending
         }
 
@@ -118,7 +118,7 @@ export class NetConnection extends EventEmitter {
 
     canWrite(): boolean {
         return this.socket.writable &&
-            this.socket.writableLength < 1024 * 1024 &&
+            this.socket.writableLength < 65536 &&
             !this._err;
     }
 
@@ -224,7 +224,7 @@ export class NetConnection extends EventEmitter {
      * @returns {bigint}
      */
     async readUint64(endian: boolean = false): Promise<bigint> {
-        const chunk = await this.readBuffer(4)
+        const chunk = await this.readBuffer(8)
         const dataView = new DataView(chunk.buffer);
         return dataView.getBigUint64(chunk.byteOffset, endian); // false for big-endian
     }

@@ -26,16 +26,26 @@ export class HextileEncoder {
     const tilesX = Math.ceil(width / tileSize);
     const tilesY = Math.ceil(height / tileSize);
 
-    // Worst-case: every tile is RAW (1 flag byte + 16x16 pixels * 4 bytes)
+    const headerSize = 12;
     const maxBytesPerTile = 1 + (tileSize * tileSize * 4);
-    const estimatedSize = tilesX * tilesY * maxBytesPerTile;
+    const estimatedSize = headerSize + (tilesX * tilesY * maxBytesPerTile);
 
     if (!this.#outputBuffer || this.#outputBuffer.length < estimatedSize) {
       this.#outputBuffer = new Uint8Array(estimatedSize);
     }
 
-    let offset = 0;
     const out = this.#outputBuffer;
+    const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
+
+    // Пишем 12-байтный заголовок в позиции 0..11
+    view.setUint16(0, 0);      // x = 0
+    view.setUint16(2, 0);      // y = 0
+    view.setUint16(4, width);  // width
+    view.setUint16(6, height); // height
+    view.setInt32(8, 5);       // encoding = 5 (Hextile)
+
+    // Начинаем писать тайлы ПОСЛЕ заголовка (с 12-го байта)
+    let offset = headerSize;
 
     for (let ty = 0; ty < tilesY; ty++) {
       for (let tx = 0; tx < tilesX; tx++) {
@@ -48,7 +58,8 @@ export class HextileEncoder {
       }
     }
 
-    return out.subarray(0, offset);
+    // Возвращаем буфер целиком: 12 байт заголовка + все тайлы (и копируем через slice для безопасности воркера)
+    return out.slice(0, offset);
   }
 
   #encodeTile(

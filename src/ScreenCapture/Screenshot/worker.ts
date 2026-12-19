@@ -1,91 +1,77 @@
-
-import { parentPort } from "worker_threads";
-import { Struct } from "../queue/Struct.js";
+import { parentPort } from 'node:worker_threads';
+import { nodeEndpoint } from '../Worker/NodeWorkly.js';
 import { Screenshot } from "./Screenshot.js";
 import { WindowsScreenshot } from "./WindowsScreenshot.js";
 import { ZrleEncoder } from "./Encodings/ZrleEncoder.js";
-import { SPSCQueue } from "../queue/SPSCQueue.js";
+import { expose, transfer } from '../Worker/workly.js';
+import { HextileEncoder } from "./Encodings/HextileEncoder.js";
 
-let queue: SPSCQueue | undefined;
 let screen: Screenshot | undefined;
-let structData: any
-const encoding: ZrleEncoder = new ZrleEncoder()
+const encoding: HextileEncoder = new HextileEncoder()
 let rect: any
-let controlFlag: Int32Array | null = null;
-var rectHeader = new Uint8Array(12);
-var headerView = new DataView(rectHeader.buffer);
-var outputBuffer: Uint8Array | null = null;
+let running = false;
+const encodedQueue: Uint8Array[] = [];
 
-parentPort?.on('message', async (e: any) => {
-    if (e.type === 'init') {
-        controlFlag = new Int32Array(e.controlBuffer);
-        if (e.osType == "Windows")
-            screen = new WindowsScreenshot()
-        else if (e.osType == "Linux")
-            screen = new WindowsScreenshot()
-        else {
-            parentPort?.postMessage({
-                type: 'error',
-                message: "incorrect OS type"
-            })
-        }
-        if (screen) {
-            rect = screen.getDesktopRect()
-            const width = rect.right - rect.left;
-            const height = rect.bottom - rect.top;
-            outputBuffer = new Uint8Array(width * height * 2)
+function screenInit(osType: string) {
+    if (osType == "Windows")
+        screen = new WindowsScreenshot()
+    else if (osType == "Linux")
+        screen = new WindowsScreenshot()
+    rect = screen!.getDesktopRect()
+    return rect
+}
 
-            headerView.setUint16(0, rect.left);
-            headerView.setUint16(2, rect.top);
-            headerView.setUint16(4, width);
-            headerView.setUint16(6, height);
-            headerView.setUint32(8, 16);
-            // Reconstruct queue from SHARED buffer
-            parentPort?.postMessage({
-                type: 'rect',
-                rect
-            })
-        }
-    }
-    if (screen) {
-        if (e.type == "queue") {
-            const structOpts: {
-                structDef: any;
-                pack: number;
-                capacity: any;
-                buffer: any;
-            } = {
-                structDef: e.structDef,
-                pack: e.pack,  // 16-byte alignment for SIMD
-                capacity: e.capacity,  // Power of 2
-                buffer: e.buffer
-            }
-            queue = new SPSCQueue(structOpts);
-            structData = new Struct(structOpts.structDef, structOpts.pack);
-        } else if (e.type === 'capture') {
-            if (screen && queue && structData) {
-                while (Atomics.load(controlFlag!, 0) === 1) {
+async function captureScreenshot() {
+    if (!screen) return
+    running = true
+    while (running) {
+        //   console.time()
+        const img = screen.captureDesktop();
 
-                    if (queue.free() === 0) {
-                        Atomics.wait(controlFlag!, 0, 1, 15);
-                        continue;
-                    }
-                    const img = screen.captureDesktop();
-                    const hex = await encoding.encode(img, rect.right - rect.left, rect.bottom - rect.top);
-                    if (hex) {
-                        const buf = new Uint8Array(structData.buffer)
-                        buf.set(new Uint8Array(rectHeader.buffer, 0, rectHeader.length), 0);  // Write pixel data
-                        buf.set(new Uint8Array(hex.buffer, 0, hex.length), 12);  // Write pixel data
-                        structData.dataSize = hex.length + 12;
-                        queue.push(structData);
-                    }
-                    await new Promise(resolve => setImmediate(resolve));
-                }
-            }
-        }
+        //  const hex = await encoding.encode(img, rect.right - rect.left, rect.bottom - rect.top);
+        //   console.timeEnd()
+        encodedQueue.push(img);
+        await new Promise(r => setImmediate(r));
     }
-    if (e.type == "stop") {
-        if (controlFlag) Atomics.store(controlFlag, 0, 0);
-        screen?.dispose();
+}
+
+export async function popAllFrames(): Promise<ArrayBuffer | null> {
+    if (encodedQueue.length === 0) return null;
+
+    // Атомарно забираем все кадры и очищаем очередь
+    const frames = encodedQueue.length > 5 ? encodedQueue.slice(encodedQueue.length - 5, encodedQueue.length) : encodedQueue.slice();
+    encodedQueue.length = 0
+
+    let totalPayloadSize = 0;
+    for (const frame of frames) {
+        totalPayloadSize += frame.byteLength;
     }
-});
+
+    // 4 байта — заголовок FramebufferUpdate.
+    // ВАЖНО: Если encoding.encode НЕ включает 12-байтный заголовок прямоугольника (x, y, w, h, encoding)
+    const totalSize = 4 + (frames.length * 12) + totalPayloadSize;
+
+    const outputBuffer = new Uint8Array(totalSize);
+    const view = new DataView(outputBuffer.buffer);
+
+    // Заголовок сообщения FramebufferUpdate (RFC 6143)
+    view.setUint8(0, 0);              // message-type: 0 (FramebufferUpdate)
+    view.setUint8(1, 0);              // padding
+    view.setUint16(2, frames.length); // number-of-rectangles (big-endian по умолчанию в DataView)
+
+    let offset = 4;
+    for (const frame of frames) {
+        const hex = await encoding.encode(frame, rect.right - rect.left, rect.bottom - rect.top);
+        outputBuffer.set(hex, offset);
+        offset += hex.byteLength;
+    }
+
+    // Передаем владение ArrayBuffer в главный поток без копирования памяти
+    return transfer(outputBuffer.buffer.slice(0, offset));
+}
+
+function stopCapture() { running = false; }
+
+if (parentPort) {
+    expose({ screenInit, captureScreenshot, popAllFrames, stopCapture }, nodeEndpoint(parentPort));
+}
