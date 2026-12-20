@@ -106,6 +106,7 @@ export class VncServer {
             console.log("Connection closed. Cleaning up resources...");
             await this.connection?.closeConnection();
             this.input?.dispose();
+            await this.frameBuffer?.dispose()
         }
     }
 

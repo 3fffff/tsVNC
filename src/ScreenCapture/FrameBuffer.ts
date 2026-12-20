@@ -11,7 +11,8 @@ const WORKER_PATH = join(__dirname, '../ScreenCapture/Screenshot/worker.js');
 interface WorkerApi {
     screenInit: (osType: string) => Promise<void>;
     captureScreenshot: () => void;
-    popAllFrames: () => ArrayBuffer
+    popAllFrames: () => ArrayBuffer;
+    stopCapture: () => void
 }
 
 export class Framebuffer {
@@ -53,6 +54,7 @@ export class Framebuffer {
         return this.#rect;
     }
 
-    dispose() {
+    async dispose() {
+        await this.workerProxy!.stopCapture()
     }
 }

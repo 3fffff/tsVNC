@@ -112,7 +112,7 @@ export class WindowsScreenshot implements Screenshot {
 
         GDI32.SelectObject(this.#hdcDest, hOld);
 
-        return this.#outputBuffer;
+        return this.#outputBuffer.slice();
     }
 
     getDesktopRect(): any {

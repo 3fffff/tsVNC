@@ -1,4 +1,3 @@
-
 export type OpType = 'apply' | 'get' | 'set' | 'construct';
 
 export type Endpoint = {

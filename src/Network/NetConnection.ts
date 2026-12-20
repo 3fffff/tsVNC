@@ -103,14 +103,39 @@ export class NetConnection extends EventEmitter {
             // Note: error/close handled by constructor-level cleanup()
         });
     }
+    // В конструкторе NetConnection увеличиваем внутренний буфер сокета до 2 МБ:
+    // (или задаем лимит в canWrite / writeBufferFast на 2 * 1024 * 1024)
+
+    async writeBuffer(data: Uint8Array): Promise<void> {
+        if (this._err) throw this._err;
+        if (!this.socket || !this.socket.writable) throw new Error("Socket destroyed");
+
+        // Пишем весь кадр за один вызов без нарезки на 64 КБ!
+        const flushed = this.socket.write(data);
+        if (!flushed && this.socket.writableLength > 2 * 1024 * 1024) {
+            await new Promise<void>((resolve, reject) => {
+                const onDrain = () => {
+                    this.socket.removeListener('error', onError);
+                    resolve();
+                };
+                const onError = (err: Error) => {
+                    this.socket.removeListener('drain', onDrain);
+                    reject(err);
+                };
+                this.socket.once('drain', onDrain);
+                this.socket.once('error', onError);
+            });
+        }
+    }
 
     writeBufferFast(chunk: Uint8Array): boolean {
         if (this._err || !this.socket || this.socket.destroyed) {
             return false;
         }
 
-        if (this.socket.writableLength > 65536) { // 2MB hard limit
-            return false; // Signal to pause sending
+        // Реальные 2 МБ вместо 65536 байт
+        if (this.socket.writableLength > 2 * 1024 * 1024) {
+            return false;
         }
 
         return this.socket.write(chunk);
@@ -118,50 +143,8 @@ export class NetConnection extends EventEmitter {
 
     canWrite(): boolean {
         return this.socket.writable &&
-            this.socket.writableLength < 65536 &&
+            this.socket.writableLength < 2 * 1024 * 1024 &&
             !this._err;
-    }
-
-    /**
-     * Write buffer to socket
-     * @param chunk
-     * @returns Promise that will be resolved when buffer is written
-     */
-    // writeBuffer() can now safely assume:
-    // 1. If socket errors, this._err is set AND listeners are cleaned up
-    // 2. If socket closes, no more events will fire
-    // 3. No need to re-add error/close listeners per-write
-
-    // Replace the existing writeBuffer() in NetConnection.ts
-    // Replace the existing writeBuffer() in NetConnection.ts
-    async writeBuffer(data: Uint8Array): Promise<void> {
-        if (this._err) throw this._err;
-        if (!this.socket.writable) throw new Error("Socket destroyed");
-
-        let offset = 0;
-        while (offset < data.length) {
-            const chunkSize = Math.min(65536, data.length - offset);
-            const chunk = data.subarray(offset, offset + chunkSize);
-            offset += chunkSize;
-
-            // write() returns false if OS buffer is full
-            const flushed = this.socket.write(chunk);
-            if (!flushed) {
-                // Wait for 'drain' before sending next chunk
-                await new Promise<void>((resolve, reject) => {
-                    const onDrain = () => {
-                        this.socket.removeListener('error', onError);
-                        resolve();
-                    };
-                    const onError = (err: Error) => {
-                        this.socket.removeListener('drain', onDrain);
-                        reject(err);
-                    };
-                    this.socket.once('drain', onDrain);
-                    this.socket.once('error', onError);
-                });
-            }
-        }
     }
 
     /**
